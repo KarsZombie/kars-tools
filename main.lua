@@ -36,10 +36,11 @@ local function buildGistsTab()
     contentBox.TextWrapped = true
     contentBox.TextYAlignment = Enum.TextYAlignment.Top
 
-    -- Toggle: "Secreto" (off, padrão) <-> "Público" (on)
-    local toggleBox, getPublic = C.Toggle(page, "Secreto", nG(), false, function(state)
+    -- Toggle: ON = Secreto (padrao), OFF = Publico
+    local toggleBox, getSecreto
+    toggleBox, getSecreto = C.Toggle(page, "Secreto", nG(), true, function(state)
         local lbl = toggleBox:FindFirstChildWhichIsA("TextLabel")
-        if lbl then lbl.Text = state and "Público" or "Secreto" end
+        if lbl then lbl.Text = state and "Secreto" or "Público" end
     end)
 
     local gistStatus = C.Status(page, nG())
@@ -51,7 +52,10 @@ local function buildGistsTab()
         if not contentBox.Text or contentBox.Text == "" then gistStatus("Conteúdo vazio.", true); return end
         gistStatus("Criando...", false)
         task.spawn(function()
-            local data, err = Gist.Create(tk, nameBox.Text, contentBox.Text, descBox.Text, getPublic())
+            -- getSecreto() == true -> secreto (isPublic = false)
+            -- getSecreto() == false -> publico (isPublic = true)
+            local isPublic = not getSecreto()
+            local data, err = Gist.Create(tk, nameBox.Text, contentBox.Text, descBox.Text, isPublic)
             if data and data.html_url then
                 gistStatus("Criado: " .. tostring(data.html_url), false)
             else
@@ -77,7 +81,6 @@ local function nT() oT = oT + 1; return oT end
 
 C.Label(TabToken, "Token do GitHub (escopo gist)", nT())
 
--- Container do campo (some quando token válido)
 local tokenField = Instance.new("Frame")
 tokenField.Size = UDim2.new(1, 0, 0, 32)
 tokenField.BackgroundTransparency = 1
@@ -87,7 +90,6 @@ tokenField.Parent = TabToken
 local tokenBox = C.TextBox(tokenField, "ghp_...", 0, 32)
 tokenBox.Size = UDim2.new(1, -168, 0, 32)
 
--- Container do estado "token salvo" (aparece quando o campo está escondido)
 local tokenSaved = Instance.new("Frame")
 tokenSaved.Size = UDim2.new(1, 0, 0, 32)
 tokenSaved.BackgroundTransparency = 1
@@ -156,7 +158,6 @@ tokenBox.FocusLost:Connect(function()
     saveTokenFlow()
 end)
 
--- Estado inicial
 local cur = Config.Load()
 if cur.token then
     hideTokenField()
