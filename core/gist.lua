@@ -5,6 +5,27 @@
 local HttpService = game:GetService("HttpService")
 local GH_BASE = "https://api.github.com"
 
+local REQUEST_TIMEOUT = 5 -- segundos; se a request travar, falha em 5s
+
+-- Usa `request` (global do executor) se existir, senao cai no RequestAsync
+local function doRequest(opts)
+    if typeof(request) == "function" then
+        opts.Timeout = REQUEST_TIMEOUT
+        local ok, res = pcall(request, opts)
+        if not ok then return nil, "request falhou (timeout/erro)" end
+        if not res then return nil, "request sem resposta" end
+        return {
+            Success = res.Success,
+            StatusCode = res.StatusCode,
+            Body = res.Body,
+        }
+    end
+    -- fallback: RequestAsync (sem timeout customizavel)
+    local ok, res = pcall(function() return HttpService:RequestAsync(opts) end)
+    if not ok then return nil, "RequestAsync falhou" end
+    return res
+end
+
 local function ghRequest(method, path, body, token)
     local headers = {
         ["Authorization"] = "Bearer " .. token,
@@ -16,10 +37,13 @@ local function ghRequest(method, path, body, token)
         opts.Headers["Content-Type"] = "application/json"
         opts.Body = HttpService:JSONEncode(body)
     end
-    local ok, res = pcall(function() return HttpService:RequestAsync(opts) end)
-    if not ok then return nil, "request falhou", 0 end
+
+    local res, reqErr = doRequest(opts)
+    if not res then return nil, reqErr or "request falhou", 0 end
+
     local data = nil
     pcall(function() data = HttpService:JSONDecode(res.Body) end)
+
     if not res.Success then
         return nil, (data and data.message) or ("HTTP " .. tostring(res.StatusCode)), res.StatusCode
     end
@@ -34,6 +58,7 @@ function _G.GistAPI.CheckToken(token)
     if code == 200 then return true, data.login end
     if code == 401 then return false, "token inválido" end
     if code == 403 then return false, "token sem permissão" end
+    if code == 0 then return false, "sem resposta (timeout/rede)" end
     return false, err or "erro desconhecido"
 end
 
