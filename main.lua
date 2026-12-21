@@ -21,7 +21,6 @@ local function nT() oT = oT + 1; return oT end
 
 C.Label(TabToken, "Token do GitHub (escopo gist)", nT())
 
--- Linha com TextBox + botão Apagar lado a lado
 local tokenRow = Instance.new("Frame")
 tokenRow.Size = UDim2.new(1, 0, 0, 32)
 tokenRow.BackgroundTransparency = 1
@@ -31,27 +30,32 @@ tokenRow.Parent = TabToken
 local tokenBox = C.TextBox(tokenRow, "ghp_...", 0, 32)
 tokenBox.Size = UDim2.new(1, -84, 0, 32)
 
+local tokenStatus = C.Status(TabToken, nT())
+
 local delBtn = C.Button(tokenRow, "Apagar", 1, function()
     Config.Save({})
     tokenBox.Text = ""
     tokenStatus("Token removido.", false)
+    print("[KarsTools] token removido")
 end)
 delBtn.Size = UDim2.new(0, 76, 0, 32)
 delBtn.Position = UDim2.new(1, -76, 0, 0)
-
-local tokenStatus = C.Status(TabToken, nT())
 
 local current = Config.Load()
 if current.token then tokenBox.Text = current.token end
 
 local function saveTokenFlow()
     local tk = tokenBox.Text
+    print("[KarsTools] saveTokenFlow chamado, token len =", tk and #tk or 0)
     if not tk or #tk < 10 then
         tokenStatus("Token vazio ou curto.", true)
+        print("[KarsTools] token curto, abortando")
         return
     end
-    tokenStatus("Verificando...", false)
+    tokenStatus("Verificando... (GET /user)", false)
+    print("[KarsTools] verificando token...")
     local ok, info = Gist.CheckToken(tk)
+    print("[KarsTools] resultado:", ok, info)
     if ok then
         current.token = tk
         Config.Save(current)
@@ -61,11 +65,18 @@ local function saveTokenFlow()
     end
 end
 
-tokenBox.FocusLost:Connect(function()
-    if tokenBox.Text and #tokenBox.Text >= 10 then
-        saveTokenFlow()
-    end
+tokenBox.FocusLost:Connect(function(enterPressed)
+    print("[KarsTools] FocusLost disparou, enterPressed =", enterPressed)
+    saveTokenFlow()
 end)
+
+-- Botão "Verificar" ao lado do Apagar (opcional, mas garante no mobile)
+local verBtn = C.Button(tokenRow, "Verificar", 2, saveTokenFlow)
+verBtn.Size = UDim2.new(0, 76, 0, 32)
+verBtn.Position = UDim2.new(1, -160, 0, 0)
+
+-- Ajusta o TextBox pra caber os dois botões
+tokenBox.Size = UDim2.new(1, -168, 0, 32)
 
 -- ============================================================
 --  ABA GISTS
