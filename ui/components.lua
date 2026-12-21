@@ -165,9 +165,13 @@ function _G.ToolsComponents.Status(parent, order)
 end
 
 -- TextArea: ScrollingFrame com TextBox multi-line dentro.
--- Bloqueia o scroll do ScrollingFrame da pagina via InputBegan/InputEnded
--- (funciona em touch, ao contrario de MouseEnter/MouseLeave).
--- So desliga o scroll do pai enquanto o dedo esta sobre o TextArea.
+-- Usa InputBegan global (UserInputService) pra checar se o toque
+-- comecou dentro do sf e desligar o scroll do ScrollingFrame pai
+-- ANTES do pai processar o input.
+-- O TextBox interno tem Active=true pra capturar toque/foco (clique em
+-- qualquer lugar da box registra).
+-- O ScrollingFrame interno tem Active=false (nao intercepta toque antes do
+-- TextBox), mas ainda rola o conteudo.
 function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     height = height or 120
 
@@ -183,7 +187,8 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
     sf.CanvasSize = UDim2.new(0, 0, 0, 0)
     sf.ElasticBehavior = Enum.ElasticBehavior.Never
-    sf.Active = true
+    sf.Active = false -- nao intercepta toque; TextBox interno cuida do foco
+    sf.ClipsDescendants = true
     Corner(sf, 6)
     Stroke(sf, Theme.Stroke, 1)
 
@@ -204,6 +209,7 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     tb.MultiLine = true
     tb.TextWrapped = true
     tb.AutomaticSize = Enum.AutomaticSize.Y
+    tb.Active = true -- captura toque/foco em qualquer lugar da box
     tb.Parent = sf
 
     local pad = Instance.new("UIPadding")
@@ -226,45 +232,39 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
         end
     end
 
-    -- Helper: checa se a posicao do input esta dentro do sf (em screen coords)
+    -- Helper: checa se a posicao do input esta dentro do sf (screen coords)
     local function inputInsideSF(input)
         if not input or not input.Position then return false end
         local absPos = sf.AbsolutePosition
         local absSize = sf.AbsoluteSize
-        local p = input.Position -- Vector3, usa X e Y
+        local p = input.Position -- Vector3
         return p.X >= absPos.X and p.X <= absPos.X + absSize.X
            and p.Y >= absPos.Y and p.Y <= absPos.Y + absSize.Y
     end
 
-    -- InputBegan: se o dedo/mouse comecou dentro do sf, desliga scroll do pai
-    sf.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-           or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            if pageSF then
-                pageSF.ScrollingEnabled = false
-            end
+    -- InputBegan global: desliga scroll do pai ANTES do pai processar
+    local connBegin = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        if input.UserInputType ~= Enum.UserInputType.Touch
+           and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        if inputInsideSF(input) and pageSF then
+            pageSF.ScrollingEnabled = false
         end
     end)
 
-    -- InputEnded: quando o dedo/mouse solta, religa o scroll do pai
-    sf.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-           or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            if pageSF then
-                pageSF.ScrollingEnabled = true
-            end
+    -- InputEnded global: religa scroll do pai
+    local connEnd = UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType ~= Enum.UserInputType.Touch
+           and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+        if pageSF and pageSF.ScrollingEnabled == false then
+            pageSF.ScrollingEnabled = true
         end
     end)
 
-    -- Seguranca: se por algum motivo o InputEnded nao disparar
-    -- (ex: dedo sai do sf durante o arrasto), religa em 2s
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-           or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            if pageSF and pageSF.ScrollingEnabled == false then
-                pageSF.ScrollingEnabled = true
-            end
-        end
+    -- Limpa as conexoes globais quando o sf for destruido
+    sf.Destroying:Connect(function()
+        if connBegin then connBegin:Disconnect() end
+        if connEnd then connEnd:Disconnect() end
     end)
 
     tb.Focused:Connect(function()
