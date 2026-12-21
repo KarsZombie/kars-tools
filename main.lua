@@ -15,7 +15,7 @@ local Content = Window.Content
 local gistsTab = nil  -- referência da aba Gists (criada só depois do token válido)
 
 -- ============================================================
---  ABA GISTS (criada sob demanda)
+--  ABA GISTS (criada sob demanda) — só Criar Gist
 -- ============================================================
 local function buildGistsTab()
     if gistsTab then return end
@@ -36,7 +36,11 @@ local function buildGistsTab()
     contentBox.TextWrapped = true
     contentBox.TextYAlignment = Enum.TextYAlignment.Top
 
-    local _, getPublic = C.Toggle(page, "Público", nG(), false)
+    -- Toggle: "Secreto" (off, padrão) <-> "Público" (on)
+    local toggleBox, getPublic = C.Toggle(page, "Secreto", nG(), false, function(state)
+        local lbl = toggleBox:FindFirstChildWhichIsA("TextLabel")
+        if lbl then lbl.Text = state and "Público" or "Secreto" end
+    end)
 
     local gistStatus = C.Status(page, nG())
 
@@ -46,60 +50,14 @@ local function buildGistsTab()
         if not nameBox.Text or nameBox.Text == "" then gistStatus("Nome vazio.", true); return end
         if not contentBox.Text or contentBox.Text == "" then gistStatus("Conteúdo vazio.", true); return end
         gistStatus("Criando...", false)
-        local data, err = Gist.Create(tk, nameBox.Text, contentBox.Text, descBox.Text, getPublic())
-        if data and data.html_url then
-            gistStatus("Criado: " .. tostring(data.html_url), false)
-        else
-            gistStatus("Erro: " .. tostring(err), true)
-        end
-    end)
-
-    C.Label(page, "ID do gist", nG())
-    local idBox = C.TextBox(page, "cole o ID", nG(), 30)
-
-    C.Button(page, "Editar (ID + nome + conteúdo)", nG(), function()
-        local tk = Config.Load().token
-        if not tk then gistStatus("Token não configurado.", true); return end
-        if not idBox.Text or idBox.Text == "" then gistStatus("ID vazio.", true); return end
-        if not nameBox.Text or nameBox.Text == "" then gistStatus("Nome vazio.", true); return end
-        if not contentBox.Text or contentBox.Text == "" then gistStatus("Conteúdo vazio.", true); return end
-        gistStatus("Editando...", false)
-        local data, err = Gist.Edit(tk, idBox.Text, nameBox.Text, contentBox.Text, descBox.Text)
-        if data and data.html_url then
-            gistStatus("Editado: " .. tostring(data.html_url), false)
-        else
-            gistStatus("Erro: " .. tostring(err), true)
-        end
-    end)
-
-    C.Button(page, "Listar (últimos 20)", nG(), function()
-        local tk = Config.Load().token
-        if not tk then gistStatus("Token não configurado.", true); return end
-        gistStatus("Listando...", false)
-        local data, err = Gist.List(tk)
-        if type(data) == "table" then
-            local lines = {}
-            for i, g in ipairs(data) do
-                lines[#lines + 1] = string.format("%d) %s | %s", i, tostring(g.id), tostring(g.description or "-"))
-                if i >= 8 then break end
+        task.spawn(function()
+            local data, err = Gist.Create(tk, nameBox.Text, contentBox.Text, descBox.Text, getPublic())
+            if data and data.html_url then
+                gistStatus("Criado: " .. tostring(data.html_url), false)
+            else
+                gistStatus("Erro: " .. tostring(err), true)
             end
-            gistStatus(#lines > 0 and table.concat(lines, "  //  ") or "Nenhum gist.", false)
-        else
-            gistStatus("Erro: " .. tostring(err), true)
-        end
-    end)
-
-    C.Button(page, "Deletar (ID)", nG(), function()
-        local tk = Config.Load().token
-        if not tk then gistStatus("Token não configurado.", true); return end
-        if not idBox.Text or idBox.Text == "" then gistStatus("ID vazio.", true); return end
-        gistStatus("Deletando...", false)
-        local data, err, code = Gist.Delete(tk, idBox.Text)
-        if code == 204 then
-            gistStatus("Deletado.", false)
-        else
-            gistStatus("Erro: " .. tostring(err or ("HTTP " .. tostring(code))), true)
-        end
+        end)
     end)
 end
 
@@ -153,10 +111,6 @@ local function hideTokenField()
 end
 
 local changeBtn = C.Button(tokenSaved, "Trocar token", 1, function()
-    -- Ao clicar em "Trocar token":
-    -- 1) apaga o token do JSON (estado limpo)
-    -- 2) esconde a aba Gists imediatamente
-    -- 3) abre o campo pro usuario digitar o novo token
     Config.Save({})
     removeGistsTab()
     tokenStatus("Token removido. Digite o novo token.", false)
@@ -176,20 +130,22 @@ local function saveTokenFlow()
         return
     end
     tokenStatus("Verificando...", false)
-    local ok, info = Gist.CheckToken(tk)
-    if ok then
-        local cur = Config.Load()
-        cur.token = tk
-        Config.Save(cur)
-        tokenStatus("Token válido: " .. tostring(info), false)
-        hideTokenField()
-        buildGistsTab()
-    else
-        tokenStatus("Inválido: " .. tostring(info), true)
-        tokenBox.Text = ""
-        showTokenField()
-        removeGistsTab()
-    end
+    task.spawn(function()
+        local ok, info = Gist.CheckToken(tk)
+        if ok then
+            local cur = Config.Load()
+            cur.token = tk
+            Config.Save(cur)
+            tokenStatus("Token válido: " .. tostring(info), false)
+            hideTokenField()
+            buildGistsTab()
+        else
+            tokenStatus("Inválido: " .. tostring(info), true)
+            tokenBox.Text = ""
+            showTokenField()
+            removeGistsTab()
+        end
+    end)
 end
 
 local verBtn = C.Button(tokenField, "Verificar", 2, saveTokenFlow)
@@ -200,9 +156,7 @@ tokenBox.FocusLost:Connect(function()
     saveTokenFlow()
 end)
 
--- Estado inicial:
--- 1) NUNCA seta tokenBox.Text = token salvo (evita expor o token na UI)
--- 2) Monta a aba Gists na hora (otimista) se houver token salvo, e só remove se falhar
+-- Estado inicial
 local cur = Config.Load()
 if cur.token then
     hideTokenField()
