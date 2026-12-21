@@ -1,5 +1,5 @@
 -- ui/components.lua
--- Responsabilidade: componentes de UI (Label, TextBox, Button, Toggle, Status, TextArea)
+-- Responsabilidade: componentes de UI (Label, TextBox, Button, Toggle, Status, TextArea, CodeEditor)
 -- Depende de: ToolsTheme, ToolsHelpers
 
 local UserInputService = game:GetService("UserInputService")
@@ -164,41 +164,215 @@ function _G.ToolsComponents.Status(parent, order)
     end
 end
 
--- TextArea: ScrollingFrame com TextBox multi-line dentro.
--- Usa InputBegan global (UserInputService) pra checar se o toque
--- comecou dentro do sf e desligar o scroll do ScrollingFrame pai
--- ANTES do pai processar o input.
--- O TextBox interno tem Active=true pra capturar toque/foco (clique em
--- qualquer lugar da box registra).
--- O ScrollingFrame interno tem Active=false (nao intercepta toque antes do
--- TextBox), mas ainda rola o conteudo.
-function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
+-- ============================================================
+--  TextArea: so um botao/box que abre o editor
+--  (nao e mais um TextBox multi-line; e um Frame clicavel com preview)
+-- ============================================================
+function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onOpen)
     height = height or 120
 
+    local box = Instance.new("TextButton")
+    box.Size = UDim2.new(1, 0, 0, height)
+    box.BackgroundColor3 = Theme.Surface
+    box.BorderSizePixel = 0
+    box.Text = ""
+    box.AutoButtonColor = false
+    box.LayoutOrder = order
+    box.Parent = parent
+    Corner(box, 6)
+    Stroke(box, Theme.Stroke, 1)
+
+    local preview = Instance.new("TextLabel")
+    preview.Size = UDim2.new(1, -16, 1, -12)
+    preview.Position = UDim2.new(0, 8, 0, 6)
+    preview.BackgroundTransparency = 1
+    preview.Text = placeholder
+    preview.Font = Theme.Font
+    preview.TextSize = 11
+    preview.TextColor3 = Theme.SubText
+    preview.TextXAlignment = Enum.TextXAlignment.Left
+    preview.TextYAlignment = Enum.TextYAlignment.Top
+    preview.TextWrapped = true
+    preview.TextTruncate = Enum.TextTruncate.AtEnd
+    preview.Parent = box
+
+    local hint = Instance.new("TextLabel")
+    hint.Size = UDim2.new(0, 70, 0, 16)
+    hint.Position = UDim2.new(1, -78, 1, -22)
+    hint.BackgroundTransparency = 1
+    hint.Text = "editar..."
+    hint.Font = Theme.Font
+    hint.TextSize = 9
+    hint.TextColor3 = Theme.Accent
+    hint.TextXAlignment = Enum.TextXAlignment.Right
+    hint.Parent = box
+
+    box.MouseEnter:Connect(function() Tween(box, 0.14, { BackgroundColor3 = Theme.SurfaceHover }) end)
+    box.MouseLeave:Connect(function() Tween(box, 0.14, { BackgroundColor3 = Theme.Surface }) end)
+    box.MouseButton1Click:Connect(function()
+        if onOpen then onOpen() end
+    end)
+
+    -- API compativel com o TextBox antigo: .Text (get/set)
+    local proxy = {}
+    setmetatable(proxy, {
+        __index = function(_, k)
+            if k == "Text" then
+                return box:GetAttribute("Content") or ""
+            end
+            return box[k]
+        end,
+        __newindex = function(_, k, v)
+            if k == "Text" then
+                box:SetAttribute("Content", v)
+                if v and v ~= "" then
+                    preview.Text = v
+                    preview.TextColor3 = Theme.Text
+                else
+                    preview.Text = placeholder
+                    preview.TextColor3 = Theme.SubText
+                end
+            else
+                box[k] = v
+            end
+        end,
+    })
+
+    return proxy, box
+end
+
+-- ============================================================
+--  CodeEditor: overlay com gutter + scroll XY + Enter pula linha
+--  parent: Frame onde o overlay sera criado (deve ter Size 1,1)
+--  onConfirm(text): chamado quando OK
+--  onCancel(): chamado quando Cancelar/Fechar
+-- ============================================================
+function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
+    local overlay = Instance.new("Frame")
+    overlay.Size = UDim2.new(1, 0, 1, 0)
+    overlay.Position = UDim2.new(0, 0, 0, 0)
+    overlay.BackgroundColor3 = Theme.Background
+    overlay.BackgroundTransparency = 0
+    overlay.BorderSizePixel = 0
+    overlay.ZIndex = 50
+    overlay.Parent = parent
+    Corner(overlay, 8)
+    Stroke(overlay, Theme.Stroke, 1)
+
+    -- Header
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, 0, 0, 34)
+    header.BackgroundColor3 = Theme.Sidebar
+    header.BorderSizePixel = 0
+    header.ZIndex = 51
+    header.Parent = overlay
+
+    local hgrad = Instance.new("UIGradient")
+    hgrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(88, 74, 210)),
+        ColorSequenceKeypoint.new(1, Theme.Accent),
+    })
+    hgrad.Parent = header
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, -50, 1, 0)
+    title.Position = UDim2.new(0, 12, 0, 0)
+    title.BackgroundTransparency = 1
+    title.Text = "EDITOR"
+    title.Font = Theme.FontBold
+    title.TextSize = 11
+    title.TextColor3 = Theme.Text
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.ZIndex = 52
+    title.Parent = header
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 24, 0, 24)
+    closeBtn.Position = UDim2.new(1, -30, 0, 5)
+    closeBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    closeBtn.BackgroundTransparency = 0.88
+    closeBtn.Text = "×"
+    closeBtn.Font = Theme.FontBold
+    closeBtn.TextSize = 14
+    closeBtn.TextColor3 = Theme.Text
+    closeBtn.BorderSizePixel = 0
+    closeBtn.ZIndex = 52
+    closeBtn.Parent = header
+    Corner(closeBtn, 6)
+
+    -- Area do editor (gutter + scroll)
+    local editorArea = Instance.new("Frame")
+    editorArea.Size = UDim2.new(1, -16, 1, -80)
+    editorArea.Position = UDim2.new(0, 8, 0, 42)
+    editorArea.BackgroundColor3 = Theme.Surface
+    editorArea.BorderSizePixel = 0
+    editorArea.ZIndex = 51
+    editorArea.Parent = overlay
+    Corner(editorArea, 6)
+    Stroke(editorArea, Theme.Stroke, 1)
+
+    -- Gutter (numeros de linha)
+    local gutter = Instance.new("Frame")
+    gutter.Size = UDim2.new(0, 36, 1, 0)
+    gutter.Position = UDim2.new(0, 0, 0, 0)
+    gutter.BackgroundColor3 = Theme.Sidebar
+    gutter.BorderSizePixel = 0
+    gutter.ZIndex = 52
+    gutter.Parent = editorArea
+    Corner(gutter, 6)
+
+    -- Clip pra gutter nao vazar pros lados
+    local gutterClip = Instance.new("Frame")
+    gutterClip.Size = UDim2.new(1, 0, 1, 0)
+    gutterClip.BackgroundTransparency = 1
+    gutterClip.ClipsDescendants = true
+    gutterClip.ZIndex = 53
+    gutterClip.Parent = gutter
+
+    local lineNumbers = Instance.new("TextLabel")
+    lineNumbers.Size = UDim2.new(1, 0, 0, 0)
+    lineNumbers.Position = UDim2.new(0, 0, 0, 0)
+    lineNumbers.BackgroundTransparency = 1
+    lineNumbers.Text = "1"
+    lineNumbers.Font = Theme.Font
+    lineNumbers.TextSize = 11
+    lineNumbers.TextColor3 = Theme.SubText
+    lineNumbers.TextXAlignment = Enum.TextXAlignment.Right
+    lineNumbers.TextYAlignment = Enum.TextYAlignment.Top
+    lineNumbers.AutomaticSize = Enum.AutomaticSize.Y
+    lineNumbers.ZIndex = 54
+    lineNumbers.Parent = gutterClip
+
+    local gutterPad = Instance.new("UIPadding")
+    gutterPad.PaddingRight = UDim.new(0, 8)
+    gutterPad.PaddingTop = UDim.new(0, 6)
+    gutterPad.Parent = lineNumbers
+
+    -- ScrollingFrame da area de texto (fora do gutter)
     local sf = Instance.new("ScrollingFrame")
-    sf.Size = UDim2.new(1, 0, 0, height)
-    sf.BackgroundColor3 = Theme.Surface
+    sf.Size = UDim2.new(1, -36, 1, 0)
+    sf.Position = UDim2.new(0, 36, 0, 0)
+    sf.BackgroundTransparency = 1
     sf.BorderSizePixel = 0
-    sf.LayoutOrder = order
-    sf.Parent = parent
+    sf.ScrollingDirection = Enum.ScrollingDirection.XY
+    sf.AutomaticCanvasSize = Enum.AutomaticSize.XY
+    sf.CanvasSize = UDim2.new(0, 0, 0, 0)
     sf.ScrollBarThickness = 4
     sf.ScrollBarImageColor3 = Theme.Accent
-    sf.ScrollingDirection = Enum.ScrollingDirection.Y
-    sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    sf.CanvasSize = UDim2.new(0, 0, 0, 0)
     sf.ElasticBehavior = Enum.ElasticBehavior.Never
-    sf.Active = false -- nao intercepta toque; TextBox interno cuida do foco
+    sf.Active = false
     sf.ClipsDescendants = true
-    Corner(sf, 6)
-    Stroke(sf, Theme.Stroke, 1)
+    sf.ZIndex = 51
+    sf.Parent = editorArea
 
+    -- TextBox interno
     local tb = Instance.new("TextBox")
-    tb.Size = UDim2.new(1, 0, 0, 0)
-    tb.Position = UDim2.new(0, 0, 0, 0)
+    tb.Size = UDim2.new(1, -12, 0, 0)
+    tb.Position = UDim2.new(0, 6, 0, 0)
     tb.BackgroundTransparency = 1
     tb.BorderSizePixel = 0
-    tb.Text = ""
-    tb.PlaceholderText = placeholder
+    tb.Text = initialText or ""
+    tb.PlaceholderText = "-- escreva aqui --"
     tb.PlaceholderColor3 = Theme.SubText
     tb.Font = Theme.Font
     tb.TextSize = 11
@@ -207,19 +381,83 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     tb.TextYAlignment = Enum.TextYAlignment.Top
     tb.ClearTextOnFocus = false
     tb.MultiLine = true
-    tb.TextWrapped = true
-    tb.AutomaticSize = Enum.AutomaticSize.Y
-    tb.Active = true -- captura toque/foco em qualquer lugar da box
+    tb.TextWrapped = false
+    tb.AutomaticSize = Enum.AutomaticSize.XY
+    tb.Active = true
+    tb.ZIndex = 52
     tb.Parent = sf
 
-    local pad = Instance.new("UIPadding")
-    pad.PaddingLeft = UDim.new(0, 8)
-    pad.PaddingRight = UDim.new(0, 8)
-    pad.PaddingTop = UDim.new(0, 6)
-    pad.PaddingBottom = UDim.new(0, 6)
-    pad.Parent = tb
+    local tbPad = Instance.new("UIPadding")
+    tbPad.PaddingLeft = UDim.new(0, 6)
+    tbPad.PaddingRight = UDim.new(0, 6)
+    tbPad.PaddingTop = UDim.new(0, 6)
+    tbPad.PaddingBottom = UDim.new(0, 6)
+    tbPad.Parent = tb
 
-    -- Acha o ScrollingFrame pai (o da pagina)
+    -- Footer
+    local footer = Instance.new("Frame")
+    footer.Size = UDim2.new(1, -16, 0, 30)
+    footer.Position = UDim2.new(0, 8, 1, -36)
+    footer.BackgroundTransparency = 1
+    footer.ZIndex = 51
+    footer.Parent = overlay
+
+    local function makeBtn(text, xPos, color, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0, 90, 1, 0)
+        b.Position = UDim2.new(1, xPos, 0, 0)
+        b.BackgroundColor3 = color
+        b.Text = text
+        b.Font = Theme.FontBold
+        b.TextSize = 11
+        b.TextColor3 = Theme.Text
+        b.BorderSizePixel = 0
+        b.AutoButtonColor = false
+        b.ZIndex = 52
+        b.Parent = footer
+        Corner(b, 6)
+        Stroke(b, Theme.Stroke, 1)
+        b.MouseButton1Click:Connect(function()
+            local ok, err = pcall(cb)
+            if not ok then print("[KarsTools] erro:", err) end
+        end)
+        return b
+    end
+
+    local btnCancel = makeBtn("Cancelar", -196, Theme.Surface, function()
+        if onCancel then onCancel() end
+        overlay:Destroy()
+    end)
+
+    local btnOk = makeBtn("OK", -100, Theme.Accent, function()
+        if onConfirm then onConfirm(tb.Text) end
+        overlay:Destroy()
+    end)
+
+    closeBtn.MouseButton1Click:Connect(function()
+        if onCancel then onCancel() end
+        overlay:Destroy()
+    end)
+
+    -- Contador de linhas
+    local function updateLineNumbers()
+        local text = tb.Text or ""
+        local count = 1
+        for _ in string.gmatch(text, "\n") do count = count + 1 end
+        local lines = {}
+        for i = 1, count do lines[i] = tostring(i) end
+        lineNumbers.Text = table.concat(lines, "\n")
+    end
+    updateLineNumbers()
+    tb:GetPropertyChangedSignal("Text"):Connect(updateLineNumbers)
+
+    -- Sincroniza gutter com scroll vertical
+    sf:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+        local cy = sf.CanvasPosition.Y
+        lineNumbers.Position = UDim2.new(0, 0, 0, -cy)
+    end)
+
+    -- Bloqueia scroll do ScrollingFrame da pagina enquanto dedo esta dentro
     local pageSF = nil
     do
         local p = parent
@@ -232,27 +470,24 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
         end
     end
 
-    -- Helper: checa se a posicao do input esta dentro do sf (screen coords)
-    local function inputInsideSF(input)
+    local function inputInsideEditor(input)
         if not input or not input.Position then return false end
-        local absPos = sf.AbsolutePosition
-        local absSize = sf.AbsoluteSize
-        local p = input.Position -- Vector3
+        local absPos = overlay.AbsolutePosition
+        local absSize = overlay.AbsoluteSize
+        local p = input.Position
         return p.X >= absPos.X and p.X <= absPos.X + absSize.X
            and p.Y >= absPos.Y and p.Y <= absPos.Y + absSize.Y
     end
 
-    -- InputBegan global: desliga scroll do pai ANTES do pai processar
-    local connBegin = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-        if gameProcessed then return end
+    local connBegin = UserInputService.InputBegan:Connect(function(input, gp)
+        if gp then return end
         if input.UserInputType ~= Enum.UserInputType.Touch
            and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
-        if inputInsideSF(input) and pageSF then
+        if inputInsideEditor(input) and pageSF then
             pageSF.ScrollingEnabled = false
         end
     end)
 
-    -- InputEnded global: religa scroll do pai
     local connEnd = UserInputService.InputEnded:Connect(function(input)
         if input.UserInputType ~= Enum.UserInputType.Touch
            and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
@@ -261,18 +496,11 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
         end
     end)
 
-    -- Limpa as conexoes globais quando o sf for destruido
-    sf.Destroying:Connect(function()
+    overlay.Destroying:Connect(function()
         if connBegin then connBegin:Disconnect() end
         if connEnd then connEnd:Disconnect() end
+        if pageSF then pageSF.ScrollingEnabled = true end
     end)
 
-    tb.Focused:Connect(function()
-        Tween(sf, 0.14, { BackgroundColor3 = Theme.SurfaceHover })
-    end)
-    tb.FocusLost:Connect(function()
-        Tween(sf, 0.14, { BackgroundColor3 = Theme.Surface })
-    end)
-
-    return tb
+    return overlay, tb
 end

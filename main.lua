@@ -12,11 +12,9 @@ local Config = _G.ToolsConfig
 local Sidebar = Window.Sidebar
 local Content = Window.Content
 
-local gistsTab = nil  -- referência da aba Gists (criada só depois do token válido)
+local gistsTab = nil
+local contentText = ""
 
--- ============================================================
---  ABA GISTS (criada sob demanda) — só Criar Gist
--- ============================================================
 local function buildGistsTab()
     if gistsTab then return end
     local page, tab = Tabs.Create(Sidebar, Content, "Gists")
@@ -32,7 +30,16 @@ local function buildGistsTab()
     local descBox = C.TextBox(page, "opcional", nG(), 30)
 
     C.Label(page, "Conteúdo", nG())
-    local contentBox = C.TextArea(page, "cole aqui...", nG(), 120)
+
+    -- contentBox e o gatilho pra abrir o editor (nao e mais TextBox)
+    local contentBox = C.TextArea(page, "clique para editar o conteudo...", nG(), 120, function()
+        C.CodeEditor(page, contentText, function(newText)
+            contentText = newText or ""
+            contentBox.Text = contentText
+        end, function()
+            -- cancelou: nao muda contentText
+        end)
+    end)
 
     -- Toggle: ON = Secreto (padrao), OFF = Publico
     local toggleBox, getSecreto
@@ -47,13 +54,11 @@ local function buildGistsTab()
         local tk = Config.Load().token
         if not tk then gistStatus("Token não configurado.", true); return end
         if not nameBox.Text or nameBox.Text == "" then gistStatus("Nome vazio.", true); return end
-        if not contentBox.Text or contentBox.Text == "" then gistStatus("Conteúdo vazio.", true); return end
+        if not contentText or contentText == "" then gistStatus("Conteúdo vazio.", true); return end
         gistStatus("Criando...", false)
         task.spawn(function()
-            -- getSecreto() == true -> secreto (isPublic = false)
-            -- getSecreto() == false -> publico (isPublic = true)
             local isPublic = not getSecreto()
-            local data, err = Gist.Create(tk, nameBox.Text, contentBox.Text, descBox.Text, isPublic)
+            local data, err = Gist.Create(tk, nameBox.Text, contentText, descBox.Text, isPublic)
             if data and data.html_url then
                 gistStatus("Criado: " .. tostring(data.html_url), false)
             else
@@ -67,6 +72,7 @@ local function removeGistsTab()
     if gistsTab then
         Tabs.Remove(gistsTab)
         gistsTab = nil
+        contentText = ""
     end
 end
 
