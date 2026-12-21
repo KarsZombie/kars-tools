@@ -162,46 +162,63 @@ function _G.ToolsComponents.Status(parent, order)
     end
 end
 
--- TextArea: TextBox multi-line que cresce com o texto.
--- Sem ScrollingFrame interno — o ScrollingFrame da pagina cuida do scroll,
--- e o TextBox cresce em Y conforme o usuario digita.
+-- TextArea: ScrollingFrame com TextBox multi-line dentro.
+-- O scroll interno funciona por prioridade natural de input (o SF interno
+-- esta por cima do SF da pagina, entao captura o arrasto primeiro).
+-- Nao usa blockParentScroll / MouseEnter (nao funcionam em touch e causavam freeze).
 function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     height = height or 120
 
-    local b = Instance.new("TextBox")
-    b.Size = UDim2.new(1, 0, 0, height)
-    b.BackgroundColor3 = Theme.Surface
-    b.BorderSizePixel = 0
-    b.Text = ""
-    b.PlaceholderText = placeholder
-    b.PlaceholderColor3 = Theme.SubText
-    b.Font = Theme.Font
-    b.TextSize = 11
-    b.TextColor3 = Theme.Text
-    b.TextXAlignment = Enum.TextXAlignment.Left
-    b.TextYAlignment = Enum.TextYAlignment.Top
-    b.ClearTextOnFocus = false
-    b.MultiLine = true
-    b.TextWrapped = true
-    b.AutomaticSize = Enum.AutomaticSize.Y
-    b.LayoutOrder = order
-    b.Parent = parent
-    Corner(b, 6)
-    Stroke(b, Theme.Stroke, 1)
+    -- ScrollingFrame externo (scroll interno proprio)
+    local sf = Instance.new("ScrollingFrame")
+    sf.Size = UDim2.new(1, 0, 0, height)
+    sf.BackgroundColor3 = Theme.Surface
+    sf.BorderSizePixel = 0
+    sf.LayoutOrder = order
+    sf.Parent = parent
+    sf.ScrollBarThickness = 4
+    sf.ScrollBarImageColor3 = Theme.Accent
+    sf.ScrollingDirection = Enum.ScrollingDirection.Y
+    sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    sf.CanvasSize = UDim2.new(0, 0, 0, 0)
+    sf.ElasticBehavior = Enum.ElasticBehavior.Never
+    sf.Active = true
+    Corner(sf, 6)
+    Stroke(sf, Theme.Stroke, 1)
+
+    -- TextBox interno (multi-line, cresce com o texto)
+    local tb = Instance.new("TextBox")
+    tb.Size = UDim2.new(1, 0, 0, 0)
+    tb.Position = UDim2.new(0, 0, 0, 0)
+    tb.BackgroundTransparency = 1
+    tb.BorderSizePixel = 0
+    tb.Text = ""
+    tb.PlaceholderText = placeholder
+    tb.PlaceholderColor3 = Theme.SubText
+    tb.Font = Theme.Font
+    tb.TextSize = 11
+    tb.TextColor3 = Theme.Text
+    tb.TextXAlignment = Enum.TextXAlignment.Left
+    tb.TextYAlignment = Enum.TextYAlignment.Top
+    tb.ClearTextOnFocus = false
+    tb.MultiLine = true
+    tb.TextWrapped = true
+    tb.AutomaticSize = Enum.AutomaticSize.Y
+    tb.Parent = sf
 
     local pad = Instance.new("UIPadding")
-    pad.PaddingLeft = UDim.new(0, 10)
-    pad.PaddingRight = UDim.new(0, 10)
-    pad.PaddingTop = UDim.new(0, 8)
-    pad.PaddingBottom = UDim.new(0, 8)
-    pad.Parent = b
+    pad.PaddingLeft = UDim.new(0, 8)
+    pad.PaddingRight = UDim.new(0, 8)
+    pad.PaddingTop = UDim.new(0, 6)
+    pad.PaddingBottom = UDim.new(0, 6)
+    pad.Parent = tb
 
-    b.Focused:Connect(function()
-        Tween(b, 0.14, { BackgroundColor3 = Theme.SurfaceHover })
+    tb.Focused:Connect(function()
+        Tween(sf, 0.14, { BackgroundColor3 = Theme.SurfaceHover })
     end)
-    b.FocusLost:Connect(function()
-        Tween(b, 0.14, { BackgroundColor3 = Theme.Surface })
+    tb.FocusLost:Connect(function()
+        Tween(sf, 0.14, { BackgroundColor3 = Theme.Surface })
     end)
 
-    return b
+    return tb
 end
