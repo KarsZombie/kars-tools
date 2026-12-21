@@ -2,6 +2,8 @@
 -- Responsabilidade: componentes de UI (Label, TextBox, Button, Toggle, Status, TextArea)
 -- Depende de: ToolsTheme, ToolsHelpers
 
+local UserInputService = game:GetService("UserInputService")
+
 local Theme = _G.ToolsTheme
 local Tween = _G.ToolsTween
 local Corner = _G.ToolsCorner
@@ -163,13 +165,12 @@ function _G.ToolsComponents.Status(parent, order)
 end
 
 -- TextArea: ScrollingFrame com TextBox multi-line dentro.
--- O scroll interno funciona por prioridade natural de input (o SF interno
--- esta por cima do SF da pagina, entao captura o arrasto primeiro).
--- Nao usa blockParentScroll / MouseEnter (nao funcionam em touch e causavam freeze).
+-- Bloqueia o scroll do ScrollingFrame da pagina via InputBegan/InputEnded
+-- (funciona em touch, ao contrario de MouseEnter/MouseLeave).
+-- So desliga o scroll do pai enquanto o dedo esta sobre o TextArea.
 function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     height = height or 120
 
-    -- ScrollingFrame externo (scroll interno proprio)
     local sf = Instance.new("ScrollingFrame")
     sf.Size = UDim2.new(1, 0, 0, height)
     sf.BackgroundColor3 = Theme.Surface
@@ -186,7 +187,6 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     Corner(sf, 6)
     Stroke(sf, Theme.Stroke, 1)
 
-    -- TextBox interno (multi-line, cresce com o texto)
     local tb = Instance.new("TextBox")
     tb.Size = UDim2.new(1, 0, 0, 0)
     tb.Position = UDim2.new(0, 0, 0, 0)
@@ -212,6 +212,60 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     pad.PaddingTop = UDim.new(0, 6)
     pad.PaddingBottom = UDim.new(0, 6)
     pad.Parent = tb
+
+    -- Acha o ScrollingFrame pai (o da pagina)
+    local pageSF = nil
+    do
+        local p = parent
+        while p do
+            if p:IsA("ScrollingFrame") then
+                pageSF = p
+                break
+            end
+            p = p.Parent
+        end
+    end
+
+    -- Helper: checa se a posicao do input esta dentro do sf (em screen coords)
+    local function inputInsideSF(input)
+        if not input or not input.Position then return false end
+        local absPos = sf.AbsolutePosition
+        local absSize = sf.AbsoluteSize
+        local p = input.Position -- Vector3, usa X e Y
+        return p.X >= absPos.X and p.X <= absPos.X + absSize.X
+           and p.Y >= absPos.Y and p.Y <= absPos.Y + absSize.Y
+    end
+
+    -- InputBegan: se o dedo/mouse comecou dentro do sf, desliga scroll do pai
+    sf.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+           or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if pageSF then
+                pageSF.ScrollingEnabled = false
+            end
+        end
+    end)
+
+    -- InputEnded: quando o dedo/mouse solta, religa o scroll do pai
+    sf.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+           or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if pageSF then
+                pageSF.ScrollingEnabled = true
+            end
+        end
+    end)
+
+    -- Seguranca: se por algum motivo o InputEnded nao disparar
+    -- (ex: dedo sai do sf durante o arrasto), religa em 2s
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+           or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            if pageSF and pageSF.ScrollingEnabled == false then
+                pageSF.ScrollingEnabled = true
+            end
+        end
+    end)
 
     tb.Focused:Connect(function()
         Tween(sf, 0.14, { BackgroundColor3 = Theme.SurfaceHover })
