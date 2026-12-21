@@ -141,15 +141,6 @@ local savedLabel = C.Label(tokenSaved, "Token salvo ✓", 0)
 savedLabel.Size = UDim2.new(1, -110, 0, 32)
 savedLabel.Position = UDim2.new(0, 0, 0, 0)
 
-local changeBtn = C.Button(tokenSaved, "Trocar token", 1, function()
-    tokenSaved.Visible = false
-    tokenField.Visible = true
-    tokenBox.Text = ""
-    tokenBox:CaptureFocus()
-end)
-changeBtn.Size = UDim2.new(0, 100, 0, 32)
-changeBtn.Position = UDim2.new(1, -100, 0, 0)
-
 local tokenStatus = C.Status(TabToken, nT())
 
 local function showTokenField()
@@ -160,6 +151,21 @@ local function hideTokenField()
     tokenField.Visible = false
     tokenSaved.Visible = true
 end
+
+local changeBtn = C.Button(tokenSaved, "Trocar token", 1, function()
+    -- Ao clicar em "Trocar token":
+    -- 1) apaga o token do JSON (estado limpo)
+    -- 2) esconde a aba Gists imediatamente
+    -- 3) abre o campo pro usuario digitar o novo token
+    Config.Save({})
+    removeGistsTab()
+    tokenStatus("Token removido. Digite o novo token.", false)
+    showTokenField()
+    tokenBox.Text = ""
+    tokenBox:CaptureFocus()
+end)
+changeBtn.Size = UDim2.new(0, 100, 0, 32)
+changeBtn.Position = UDim2.new(1, -100, 0, 0)
 
 local function saveTokenFlow()
     local tk = tokenBox.Text
