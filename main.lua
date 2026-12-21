@@ -194,19 +194,20 @@ tokenBox.FocusLost:Connect(function()
     saveTokenFlow()
 end)
 
--- Estado inicial: se já tem token salvo, valida de novo (rápido) e mostra/esconde
+-- Estado inicial:
+-- 1) NUNCA seta tokenBox.Text = token salvo (evita expor o token na UI)
+-- 2) Monta a aba Gists na hora (otimista) se houver token salvo, e só remove se falhar
 local cur = Config.Load()
 if cur.token then
-    tokenBox.Text = cur.token
+    hideTokenField()
+    buildGistsTab()
+    tokenStatus("Verificando token salvo...", false)
     task.spawn(function()
         local ok, info = Gist.CheckToken(cur.token)
         if ok then
             tokenStatus("Token válido: " .. tostring(info), false)
-            hideTokenField()
-            buildGistsTab()
         else
             tokenStatus("Token salvo inválido: " .. tostring(info), true)
-            tokenBox.Text = ""
             showTokenField()
             removeGistsTab()
         end
