@@ -2,8 +2,7 @@
 -- Entry point do Kars Tools
 -- Lista FILES na ordem de carregamento
 
-local BASE = "https://raw.githubusercontent.com/KarsZombie/kars-tools/main/"
-
+local BASE = "https://raw.githubusercontent.com/KarsZombie/kars-tools/master/"
 local FILES = {
     "core/theme.lua",
     "core/helpers.lua",
