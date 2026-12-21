@@ -30,31 +30,22 @@ local function buildGistsTab()
 
     C.Label(page, "Conteúdo", nG())
 
-    -- Fonte da verdade: contentText (sincronizado com TextArea e CodeEditor)
-    local contentText = ""
-
-    -- TextArea: TextBox pasteavel + botao Editar
+    -- TextArea retorna o TextBox REAL (nao proxy).
+    -- contentBox.Text e a UNICA fonte da verdade do conteudo.
     local contentBox, contentContainer, editBtn
     contentBox, contentContainer, editBtn = C.TextArea(page, "cole o conteudo aqui ou clique em Editar...", nG(), 120, function()
-        -- Abre o editor: esconde o TextArea pra nao parecer "dois textboxes"
+        -- Abre o editor: esconde o TextArea (evita "dois textboxes")
         contentContainer.Visible = false
         editBtn.Visible = false
 
-        C.CodeEditor(page, contentText, function(newText)
-            contentText = newText or ""
-            contentBox.Text = contentText
+        C.CodeEditor(page, contentBox.Text, function(newText)
+            contentBox.Text = newText or ""
             contentContainer.Visible = true
             editBtn.Visible = true
         end, function()
-            -- Cancelar: restaura visibilidade sem mudar o texto
             contentContainer.Visible = true
             editBtn.Visible = true
         end)
-    end)
-
-    -- Sincroniza contentText quando o usuario digita/cola direto no TextArea
-    contentContainer:GetAttributeChangedSignal("Content"):Connect(function()
-        contentText = contentBox.Text
     end)
 
     local toggleBox, getSecreto
@@ -69,11 +60,7 @@ local function buildGistsTab()
         local tk = Config.Load().token
         if not tk then gistStatus("Token não configurado.", true); return end
         if not nameBox.Text or nameBox.Text == "" then gistStatus("Nome vazio.", true); return end
-        -- Le do contentText (sincronizado); se vazio, tenta do contentBox direto
-        local finalContent = contentText
-        if (not finalContent or finalContent == "") and contentBox and contentBox.Text then
-            finalContent = contentBox.Text
-        end
+        local finalContent = contentBox.Text
         if not finalContent or finalContent == "" then gistStatus("Conteúdo vazio.", true); return end
         gistStatus("Criando...", false)
         task.spawn(function()

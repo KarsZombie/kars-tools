@@ -165,7 +165,7 @@ function _G.ToolsComponents.Status(parent, order)
     end
 end
 
--- Normaliza \r\n e \r para \n (evita "single line" quando mobile cola com \r)
+-- Normaliza \r\n e \r para \n
 local function normalizeEOL(t)
     if not t then return "" end
     if t:find("\r", 1, true) then
@@ -175,9 +175,10 @@ local function normalizeEOL(t)
 end
 
 -- ============================================================
---  TextArea: TextBox pasteavel pra entrada rapida.
---  "Editar" abre o CodeEditor completo (contador, scroll, etc).
---  Nao conta linhas nem tem scroll proprio — o page SF rola.
+--  TextArea: RETORNA O TEXTBOX INTERNO DIRETO (nao proxy).
+--  - .Text le/escreve no input real
+--  - contentBox.Text funciona igual um TextBox normal
+--  - "Editar" abre o CodeEditor (que le/escreve no MESMO contentBox.Text)
 -- ============================================================
 function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onEdit)
     height = height or 120
@@ -209,19 +210,16 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onEdit)
     input.MultiLine = true
     input.Parent = container
 
+    -- Normaliza EOL no input
     local normalizing = false
     input:GetPropertyChangedSignal("Text"):Connect(function()
         if normalizing then return end
         local t = input.Text or ""
-        if not t:find("\r", 1, true) then
-            container:SetAttribute("Content", t)
-            return
+        if t:find("\r", 1, true) then
+            normalizing = true
+            input.Text = normalizeEOL(t)
+            normalizing = false
         end
-        normalizing = true
-        local n = normalizeEOL(t)
-        input.Text = n
-        container:SetAttribute("Content", n)
-        normalizing = false
     end)
 
     local editBtn = Instance.new("TextButton")
@@ -242,31 +240,13 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onEdit)
         if onEdit then onEdit() end
     end)
 
-    local proxy = {}
-    setmetatable(proxy, {
-        __index = function(_, k)
-            if k == "Text" then
-                return container:GetAttribute("Content") or ""
-            end
-            return container[k]
-        end,
-        __newindex = function(_, k, v)
-            if k == "Text" then
-                local n = normalizeEOL(v)
-                input.Text = n
-                container:SetAttribute("Content", n)
-            else
-                container[k] = v
-            end
-        end,
-    })
-
-    return proxy, container, editBtn
+    -- Retorna o TextBox real + container + botao
+    return input, container, editBtn
 end
 
 -- ============================================================
 --  CodeEditor: overlay com gutter + scroll XY + Enter pula linha
---  Fix: normaliza \r -> \n e usa TextService:GetTextSize (deterministico)
+--  Le e escreve no MESMO contentBox.Text (nao em copia separada)
 -- ============================================================
 function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     local overlay = Instance.new("Frame")
@@ -442,7 +422,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         overlay:Destroy()
     end)
 
-    -- FIX single-line: normaliza \r\n e \r -> \n
     local normalizing = false
     tb:GetPropertyChangedSignal("Text"):Connect(function()
         if normalizing then return end
@@ -453,7 +432,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         normalizing = false
     end)
 
-    -- FIX sizing: usa TextService:GetTextSize (deterministico)
     local function updateSize()
         local text = tb.Text or ""
         local size = TextService:GetTextSize(text, tb.TextSize, tb.Font, Vector2.new(100000, 100000))
@@ -471,7 +449,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     tb:GetPropertyChangedSignal("Text"):Connect(scheduleSize)
     sf:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleSize)
 
-    -- Counter (com normalizacao)
     local function updateLineNumbers()
         local text = normalizeEOL(tb.Text or "")
         local count = 1
@@ -485,12 +462,10 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         task.defer(updateLineNumbers)
     end)
 
-    -- Gutter sync
     sf:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
         lineNumbers.Position = UDim2.new(0, 0, 0, -sf.CanvasPosition.Y)
     end)
 
-    -- Acha ScrollingFrame pai
     local pageSF = nil
     do
         local p = parent
@@ -540,7 +515,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         if pageSF then pageSF.ScrollingEnabled = true end
     end)
 
-    -- Fallback Enter (mobile fecha foco com Enter em vez de inserir \n)
     local handlingEnter = false
     tb.FocusLost:Connect(function(enterPressed)
         if enterPressed and not handlingEnter then
