@@ -122,13 +122,50 @@ tokenField.Parent = TabToken
 local tokenBox = C.TextBox(tokenField, "ghp_...", 0, 32)
 tokenBox.Size = UDim2.new(1, -168, 0, 32)
 
+-- Container do estado "token salvo" (aparece quando o campo está escondido)
+local tokenSaved = Instance.new("Frame")
+tokenSaved.Size = UDim2.new(1, 0, 0, 32)
+tokenSaved.BackgroundTransparency = 1
+tokenSaved.LayoutOrder = nT()
+tokenSaved.Visible = false
+tokenSaved.Parent = TabToken
+
+local savedLabel = C.Label(tokenSaved, "Token salvo ✓", 0)
+savedLabel.Size = UDim2.new(1, -190, 0, 32)
+savedLabel.Position = UDim2.new(0, 0, 0, 0)
+
+local changeBtn = C.Button(tokenSaved, "Trocar token", 1, function()
+    tokenSaved.Visible = false
+    tokenField.Visible = true
+    tokenBox.Text = ""
+    tokenBox:CaptureFocus()
+end)
+changeBtn.Size = UDim2.new(0, 100, 0, 32)
+changeBtn.Position = UDim2.new(1, -100, 0, 0)
+
+local clearBtn = C.Button(tokenSaved, "Apagar", 2, function()
+    Config.Save({})
+    tokenBox.Text = ""
+    tokenStatus("Token removido.", false)
+    tokenSaved.Visible = false
+    tokenField.Visible = true
+    if gistsTab then
+        Tabs.Remove(gistsTab)
+        gistsTab = nil
+    end
+end)
+clearBtn.Size = UDim2.new(0, 76, 0, 32)
+clearBtn.Position = UDim2.new(1, -184, 0, 0)
+
 local tokenStatus = C.Status(TabToken, nT())
 
 local function showTokenField()
     tokenField.Visible = true
+    tokenSaved.Visible = false
 end
 local function hideTokenField()
     tokenField.Visible = false
+    tokenSaved.Visible = true
 end
 
 local function saveTokenFlow()
