@@ -13,7 +13,6 @@ local Sidebar = Window.Sidebar
 local Content = Window.Content
 
 local gistsTab = nil
-local contentText = ""
 
 local function buildGistsTab()
     if gistsTab then return end
@@ -31,17 +30,33 @@ local function buildGistsTab()
 
     C.Label(page, "Conteúdo", nG())
 
-    -- contentBox e o gatilho pra abrir o editor (nao e mais TextBox)
-    local contentBox = C.TextArea(page, "clique para editar o conteudo...", nG(), 120, function()
+    -- Fonte da verdade: contentText (sincronizado com TextArea e CodeEditor)
+    local contentText = ""
+
+    -- TextArea: TextBox pasteavel + botao Editar
+    local contentBox, contentContainer, editBtn
+    contentBox, contentContainer, editBtn = C.TextArea(page, "cole o conteudo aqui ou clique em Editar...", nG(), 120, function()
+        -- Abre o editor: esconde o TextArea pra nao parecer "dois textboxes"
+        contentContainer.Visible = false
+        editBtn.Visible = false
+
         C.CodeEditor(page, contentText, function(newText)
             contentText = newText or ""
             contentBox.Text = contentText
+            contentContainer.Visible = true
+            editBtn.Visible = true
         end, function()
-            -- cancelou: nao muda contentText
+            -- Cancelar: restaura visibilidade sem mudar o texto
+            contentContainer.Visible = true
+            editBtn.Visible = true
         end)
     end)
 
-    -- Toggle: ON = Secreto (padrao), OFF = Publico
+    -- Sincroniza contentText quando o usuario digita/cola direto no TextArea
+    contentContainer:GetAttributeChangedSignal("Content"):Connect(function()
+        contentText = contentBox.Text
+    end)
+
     local toggleBox, getSecreto
     toggleBox, getSecreto = C.Toggle(page, "Secreto", nG(), true, function(state)
         local lbl = toggleBox:FindFirstChildWhichIsA("TextLabel")
@@ -54,11 +69,16 @@ local function buildGistsTab()
         local tk = Config.Load().token
         if not tk then gistStatus("Token não configurado.", true); return end
         if not nameBox.Text or nameBox.Text == "" then gistStatus("Nome vazio.", true); return end
-        if not contentText or contentText == "" then gistStatus("Conteúdo vazio.", true); return end
+        -- Le do contentText (sincronizado); se vazio, tenta do contentBox direto
+        local finalContent = contentText
+        if (not finalContent or finalContent == "") and contentBox and contentBox.Text then
+            finalContent = contentBox.Text
+        end
+        if not finalContent or finalContent == "" then gistStatus("Conteúdo vazio.", true); return end
         gistStatus("Criando...", false)
         task.spawn(function()
             local isPublic = not getSecreto()
-            local data, err = Gist.Create(tk, nameBox.Text, contentText, descBox.Text, isPublic)
+            local data, err = Gist.Create(tk, nameBox.Text, finalContent, descBox.Text, isPublic)
             if data and data.html_url then
                 gistStatus("Criado: " .. tostring(data.html_url), false)
             else
@@ -72,13 +92,9 @@ local function removeGistsTab()
     if gistsTab then
         Tabs.Remove(gistsTab)
         gistsTab = nil
-        contentText = ""
     end
 end
 
--- ============================================================
---  ABA TOKEN
--- ============================================================
 local TabToken = Tabs.Create(Sidebar, Content, "Token")
 local oT = 0
 local function nT() oT = oT + 1; return oT end
