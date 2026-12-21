@@ -103,6 +103,13 @@ local function buildGistsTab()
     end)
 end
 
+local function removeGistsTab()
+    if gistsTab then
+        Tabs.Remove(gistsTab)
+        gistsTab = nil
+    end
+end
+
 -- ============================================================
 --  ABA TOKEN
 -- ============================================================
@@ -131,7 +138,7 @@ tokenSaved.Visible = false
 tokenSaved.Parent = TabToken
 
 local savedLabel = C.Label(tokenSaved, "Token salvo ✓", 0)
-savedLabel.Size = UDim2.new(1, -190, 0, 32)
+savedLabel.Size = UDim2.new(1, -110, 0, 32)
 savedLabel.Position = UDim2.new(0, 0, 0, 0)
 
 local changeBtn = C.Button(tokenSaved, "Trocar token", 1, function()
@@ -142,20 +149,6 @@ local changeBtn = C.Button(tokenSaved, "Trocar token", 1, function()
 end)
 changeBtn.Size = UDim2.new(0, 100, 0, 32)
 changeBtn.Position = UDim2.new(1, -100, 0, 0)
-
-local clearBtn = C.Button(tokenSaved, "Apagar", 2, function()
-    Config.Save({})
-    tokenBox.Text = ""
-    tokenStatus("Token removido.", false)
-    tokenSaved.Visible = false
-    tokenField.Visible = true
-    if gistsTab then
-        Tabs.Remove(gistsTab)
-        gistsTab = nil
-    end
-end)
-clearBtn.Size = UDim2.new(0, 76, 0, 32)
-clearBtn.Position = UDim2.new(1, -184, 0, 0)
 
 local tokenStatus = C.Status(TabToken, nT())
 
@@ -173,6 +166,7 @@ local function saveTokenFlow()
     if not tk or #tk < 10 then
         tokenStatus("Token curto. Precisa começar com ghp_ e ter ~40 caracteres.", true)
         tokenBox.Text = ""
+        showTokenField()
         return
     end
     tokenStatus("Verificando...", false)
@@ -188,21 +182,9 @@ local function saveTokenFlow()
         tokenStatus("Inválido: " .. tostring(info), true)
         tokenBox.Text = ""
         showTokenField()
+        removeGistsTab()
     end
 end
-
-local delBtn = C.Button(tokenField, "Apagar", 1, function()
-    Config.Save({})
-    tokenBox.Text = ""
-    tokenStatus("Token removido.", false)
-    showTokenField()
-    if gistsTab then
-        Tabs.Remove(gistsTab)
-        gistsTab = nil
-    end
-end)
-delBtn.Size = UDim2.new(0, 76, 0, 32)
-delBtn.Position = UDim2.new(1, -76, 0, 0)
 
 local verBtn = C.Button(tokenField, "Verificar", 2, saveTokenFlow)
 verBtn.Size = UDim2.new(0, 76, 0, 32)
@@ -226,6 +208,7 @@ if cur.token then
             tokenStatus("Token salvo inválido: " .. tostring(info), true)
             tokenBox.Text = ""
             showTokenField()
+            removeGistsTab()
         end
     end)
 end
