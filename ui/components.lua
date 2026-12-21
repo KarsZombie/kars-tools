@@ -165,25 +165,23 @@ function _G.ToolsComponents.Status(parent, order)
 end
 
 -- ============================================================
---  TextArea: so um botao/box que abre o editor
---  (nao e mais um TextBox multi-line; e um Frame clicavel com preview)
+--  TextArea: preview + botao "Editar" separado.
+--  Clicar no preview NAO abre o editor; so o botao "Editar".
 -- ============================================================
-function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onOpen)
+function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onEdit)
     height = height or 120
 
-    local box = Instance.new("TextButton")
-    box.Size = UDim2.new(1, 0, 0, height)
-    box.BackgroundColor3 = Theme.Surface
-    box.BorderSizePixel = 0
-    box.Text = ""
-    box.AutoButtonColor = false
-    box.LayoutOrder = order
-    box.Parent = parent
-    Corner(box, 6)
-    Stroke(box, Theme.Stroke, 1)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 0, height)
+    container.BackgroundColor3 = Theme.Surface
+    container.BorderSizePixel = 0
+    container.LayoutOrder = order
+    container.Parent = parent
+    Corner(container, 6)
+    Stroke(container, Theme.Stroke, 1)
 
     local preview = Instance.new("TextLabel")
-    preview.Size = UDim2.new(1, -16, 1, -12)
+    preview.Size = UDim2.new(1, -16, 1, -28)
     preview.Position = UDim2.new(0, 8, 0, 6)
     preview.BackgroundTransparency = 1
     preview.Text = placeholder
@@ -194,37 +192,37 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onOpen)
     preview.TextYAlignment = Enum.TextYAlignment.Top
     preview.TextWrapped = true
     preview.TextTruncate = Enum.TextTruncate.AtEnd
-    preview.Parent = box
+    preview.Parent = container
 
-    local hint = Instance.new("TextLabel")
-    hint.Size = UDim2.new(0, 70, 0, 16)
-    hint.Position = UDim2.new(1, -78, 1, -22)
-    hint.BackgroundTransparency = 1
-    hint.Text = "editar..."
-    hint.Font = Theme.Font
-    hint.TextSize = 9
-    hint.TextColor3 = Theme.Accent
-    hint.TextXAlignment = Enum.TextXAlignment.Right
-    hint.Parent = box
+    local editBtn = Instance.new("TextButton")
+    editBtn.Size = UDim2.new(0, 80, 0, 22)
+    editBtn.Position = UDim2.new(1, -86, 1, -28)
+    editBtn.BackgroundColor3 = Theme.Accent
+    editBtn.Text = "Editar"
+    editBtn.Font = Theme.FontBold
+    editBtn.TextSize = 10
+    editBtn.TextColor3 = Theme.Text
+    editBtn.BorderSizePixel = 0
+    editBtn.AutoButtonColor = false
+    editBtn.Parent = container
+    Corner(editBtn, 4)
+    Stroke(editBtn, Theme.Stroke, 1)
 
-    box.MouseEnter:Connect(function() Tween(box, 0.14, { BackgroundColor3 = Theme.SurfaceHover }) end)
-    box.MouseLeave:Connect(function() Tween(box, 0.14, { BackgroundColor3 = Theme.Surface }) end)
-    box.MouseButton1Click:Connect(function()
-        if onOpen then onOpen() end
+    editBtn.MouseButton1Click:Connect(function()
+        if onEdit then onEdit() end
     end)
 
-    -- API compativel com o TextBox antigo: .Text (get/set)
     local proxy = {}
     setmetatable(proxy, {
         __index = function(_, k)
             if k == "Text" then
-                return box:GetAttribute("Content") or ""
+                return container:GetAttribute("Content") or ""
             end
-            return box[k]
+            return container[k]
         end,
         __newindex = function(_, k, v)
             if k == "Text" then
-                box:SetAttribute("Content", v)
+                container:SetAttribute("Content", v)
                 if v and v ~= "" then
                     preview.Text = v
                     preview.TextColor3 = Theme.Text
@@ -233,33 +231,28 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onOpen)
                     preview.TextColor3 = Theme.SubText
                 end
             else
-                box[k] = v
+                container[k] = v
             end
         end,
     })
 
-    return proxy, box
+    return proxy, container, editBtn
 end
 
 -- ============================================================
 --  CodeEditor: overlay com gutter + scroll XY + Enter pula linha
---  parent: Frame onde o overlay sera criado (deve ter Size 1,1)
---  onConfirm(text): chamado quando OK
---  onCancel(): chamado quando Cancelar/Fechar
 -- ============================================================
 function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     local overlay = Instance.new("Frame")
     overlay.Size = UDim2.new(1, 0, 1, 0)
     overlay.Position = UDim2.new(0, 0, 0, 0)
     overlay.BackgroundColor3 = Theme.Background
-    overlay.BackgroundTransparency = 0
     overlay.BorderSizePixel = 0
     overlay.ZIndex = 50
     overlay.Parent = parent
     Corner(overlay, 8)
     Stroke(overlay, Theme.Stroke, 1)
 
-    -- Header
     local header = Instance.new("Frame")
     header.Size = UDim2.new(1, 0, 0, 34)
     header.BackgroundColor3 = Theme.Sidebar
@@ -300,7 +293,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     closeBtn.Parent = header
     Corner(closeBtn, 6)
 
-    -- Area do editor (gutter + scroll)
     local editorArea = Instance.new("Frame")
     editorArea.Size = UDim2.new(1, -16, 1, -80)
     editorArea.Position = UDim2.new(0, 8, 0, 42)
@@ -311,7 +303,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     Corner(editorArea, 6)
     Stroke(editorArea, Theme.Stroke, 1)
 
-    -- Gutter (numeros de linha)
     local gutter = Instance.new("Frame")
     gutter.Size = UDim2.new(0, 36, 1, 0)
     gutter.Position = UDim2.new(0, 0, 0, 0)
@@ -321,7 +312,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     gutter.Parent = editorArea
     Corner(gutter, 6)
 
-    -- Clip pra gutter nao vazar pros lados
     local gutterClip = Instance.new("Frame")
     gutterClip.Size = UDim2.new(1, 0, 1, 0)
     gutterClip.BackgroundTransparency = 1
@@ -348,7 +338,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     gutterPad.PaddingTop = UDim.new(0, 6)
     gutterPad.Parent = lineNumbers
 
-    -- ScrollingFrame da area de texto (fora do gutter)
     local sf = Instance.new("ScrollingFrame")
     sf.Size = UDim2.new(1, -36, 1, 0)
     sf.Position = UDim2.new(0, 36, 0, 0)
@@ -365,7 +354,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     sf.ZIndex = 51
     sf.Parent = editorArea
 
-    -- TextBox interno
     local tb = Instance.new("TextBox")
     tb.Size = UDim2.new(1, -12, 0, 0)
     tb.Position = UDim2.new(0, 6, 0, 0)
@@ -394,7 +382,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     tbPad.PaddingBottom = UDim.new(0, 6)
     tbPad.Parent = tb
 
-    -- Footer
     local footer = Instance.new("Frame")
     footer.Size = UDim2.new(1, -16, 0, 30)
     footer.Position = UDim2.new(0, 8, 1, -36)
@@ -455,6 +442,22 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     sf:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
         local cy = sf.CanvasPosition.Y
         lineNumbers.Position = UDim2.new(0, 0, 0, -cy)
+    end)
+
+    -- FIX ENTER: em mobile o Enter fecha o foco em vez de inserir \n.
+    -- FocusLost(enterPressed) -> se enterPressed, re-foca e insere \n no fim.
+    local handlingEnter = false
+    tb.FocusLost:Connect(function(enterPressed)
+        if enterPressed and not handlingEnter then
+            handlingEnter = true
+            tb.Text = (tb.Text or "") .. "\n"
+            task.defer(function()
+                if overlay.Parent then
+                    tb:CaptureFocus()
+                end
+                handlingEnter = false
+            end)
+        end
     end)
 
     -- Bloqueia scroll do ScrollingFrame da pagina enquanto dedo esta dentro
