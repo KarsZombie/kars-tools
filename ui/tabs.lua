@@ -48,14 +48,16 @@ function _G.ToolsTabs.Create(sidebar, content, name)
     ind.Parent = btn
     Corner(ind, 2)
 
-    local tab = { button = btn, page = page, indicator = ind }
+    local tab = { button = btn, page = page, indicator = ind, name = name }
     _G.ToolsTabs.list[#_G.ToolsTabs.list + 1] = tab
 
     btn.MouseButton1Click:Connect(function()
         for _, t in ipairs(_G.ToolsTabs.list) do
-            t.page.Visible = false
-            t.indicator.Visible = false
-            Tween(t.button, 0.14, { BackgroundColor3 = Theme.Sidebar, TextColor3 = Theme.SubText })
+            if t.page then
+                t.page.Visible = false
+                t.indicator.Visible = false
+                Tween(t.button, 0.14, { BackgroundColor3 = Theme.Sidebar, TextColor3 = Theme.SubText })
+            end
         end
         page.Visible = true
         ind.Visible = true
@@ -69,5 +71,17 @@ function _G.ToolsTabs.Create(sidebar, content, name)
         btn.TextColor3 = Theme.Text
     end
 
-    return page
+    return page, tab
+end
+
+function _G.ToolsTabs.Remove(tab)
+    if not tab then return end
+    for i, t in ipairs(_G.ToolsTabs.list) do
+        if t == tab then
+            if t.button then t.button:Destroy() end
+            if t.page then t.page:Destroy() end
+            table.remove(_G.ToolsTabs.list, i)
+            break
+        end
+    end
 end
