@@ -32,9 +32,7 @@ local function buildGistsTab()
     local descBox = C.TextBox(page, "opcional", nG(), 30)
 
     C.Label(page, "Conteúdo", nG())
-    local contentBox = C.TextBox(page, "cole aqui...", nG(), 120)
-    contentBox.TextWrapped = true
-    contentBox.TextYAlignment = Enum.TextYAlignment.Top
+    local contentBox = C.TextArea(page, "cole aqui...", nG(), 120)
 
     -- Toggle: ON = Secreto (padrao), OFF = Publico
     local toggleBox, getSecreto
