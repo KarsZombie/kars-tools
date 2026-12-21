@@ -33,7 +33,7 @@ Stroke(Main, Theme.Stroke, 1)
 
 local Grad = Instance.new("UIGradient")
 Grad.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 26, 34)),
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(20, 20, 32)),
     ColorSequenceKeypoint.new(1, Theme.Background),
 })
 Grad.Rotation = 45
@@ -47,7 +47,7 @@ TopBar.Parent = Main
 
 local TG = Instance.new("UIGradient")
 TG.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(0, 130, 120)),
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(88, 74, 210)),
     ColorSequenceKeypoint.new(1, Theme.Accent),
 })
 TG.Parent = TopBar
