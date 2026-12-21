@@ -3,6 +3,7 @@
 -- Depende de: ToolsTheme, ToolsHelpers
 
 local UserInputService = game:GetService("UserInputService")
+local TextService = game:GetService("TextService")
 
 local Theme = _G.ToolsTheme
 local Tween = _G.ToolsTween
@@ -164,9 +165,19 @@ function _G.ToolsComponents.Status(parent, order)
     end
 end
 
+-- Normaliza \r\n e \r para \n (evita "single line" quando mobile cola com \r)
+local function normalizeEOL(t)
+    if not t then return "" end
+    if t:find("\r", 1, true) then
+        return (t:gsub("\r\n", "\n"):gsub("\r", "\n"))
+    end
+    return t
+end
+
 -- ============================================================
---  TextArea: preview + botao "Editar" separado.
---  Clicar no preview NAO abre o editor; so o botao "Editar".
+--  TextArea: TextBox pasteavel pra entrada rapida.
+--  "Editar" abre o CodeEditor completo (contador, scroll, etc).
+--  Nao conta linhas nem tem scroll proprio — o page SF rola.
 -- ============================================================
 function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onEdit)
     height = height or 120
@@ -180,19 +191,38 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onEdit)
     Corner(container, 6)
     Stroke(container, Theme.Stroke, 1)
 
-    local preview = Instance.new("TextLabel")
-    preview.Size = UDim2.new(1, -16, 1, -28)
-    preview.Position = UDim2.new(0, 8, 0, 6)
-    preview.BackgroundTransparency = 1
-    preview.Text = placeholder
-    preview.Font = Theme.Font
-    preview.TextSize = 11
-    preview.TextColor3 = Theme.SubText
-    preview.TextXAlignment = Enum.TextXAlignment.Left
-    preview.TextYAlignment = Enum.TextYAlignment.Top
-    preview.TextWrapped = true
-    preview.TextTruncate = Enum.TextTruncate.AtEnd
-    preview.Parent = container
+    local input = Instance.new("TextBox")
+    input.Size = UDim2.new(1, -16, 1, -32)
+    input.Position = UDim2.new(0, 8, 0, 4)
+    input.BackgroundTransparency = 1
+    input.BorderSizePixel = 0
+    input.Text = ""
+    input.PlaceholderText = placeholder
+    input.PlaceholderColor3 = Theme.SubText
+    input.Font = Theme.Font
+    input.TextSize = 11
+    input.TextColor3 = Theme.Text
+    input.TextXAlignment = Enum.TextXAlignment.Left
+    input.TextYAlignment = Enum.TextYAlignment.Top
+    input.TextWrapped = true
+    input.ClearTextOnFocus = false
+    input.MultiLine = true
+    input.Parent = container
+
+    local normalizing = false
+    input:GetPropertyChangedSignal("Text"):Connect(function()
+        if normalizing then return end
+        local t = input.Text or ""
+        if not t:find("\r", 1, true) then
+            container:SetAttribute("Content", t)
+            return
+        end
+        normalizing = true
+        local n = normalizeEOL(t)
+        input.Text = n
+        container:SetAttribute("Content", n)
+        normalizing = false
+    end)
 
     local editBtn = Instance.new("TextButton")
     editBtn.Size = UDim2.new(0, 80, 0, 22)
@@ -222,14 +252,9 @@ function _G.ToolsComponents.TextArea(parent, placeholder, order, height, onEdit)
         end,
         __newindex = function(_, k, v)
             if k == "Text" then
-                container:SetAttribute("Content", v)
-                if v and v ~= "" then
-                    preview.Text = v
-                    preview.TextColor3 = Theme.Text
-                else
-                    preview.Text = placeholder
-                    preview.TextColor3 = Theme.SubText
-                end
+                local n = normalizeEOL(v)
+                input.Text = n
+                container:SetAttribute("Content", n)
             else
                 container[k] = v
             end
@@ -241,11 +266,11 @@ end
 
 -- ============================================================
 --  CodeEditor: overlay com gutter + scroll XY + Enter pula linha
+--  Fix: normaliza \r -> \n e usa TextService:GetTextSize (deterministico)
 -- ============================================================
 function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     local overlay = Instance.new("Frame")
     overlay.Size = UDim2.new(1, 0, 1, 0)
-    overlay.Position = UDim2.new(0, 0, 0, 0)
     overlay.BackgroundColor3 = Theme.Background
     overlay.BorderSizePixel = 0
     overlay.ZIndex = 50
@@ -305,7 +330,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
 
     local gutter = Instance.new("Frame")
     gutter.Size = UDim2.new(0, 36, 1, 0)
-    gutter.Position = UDim2.new(0, 0, 0, 0)
     gutter.BackgroundColor3 = Theme.Sidebar
     gutter.BorderSizePixel = 0
     gutter.ZIndex = 52
@@ -321,7 +345,6 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
 
     local lineNumbers = Instance.new("TextLabel")
     lineNumbers.Size = UDim2.new(1, 0, 0, 0)
-    lineNumbers.Position = UDim2.new(0, 0, 0, 0)
     lineNumbers.BackgroundTransparency = 1
     lineNumbers.Text = "1"
     lineNumbers.Font = Theme.Font
@@ -344,22 +367,22 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     sf.BackgroundTransparency = 1
     sf.BorderSizePixel = 0
     sf.ScrollingDirection = Enum.ScrollingDirection.XY
-    sf.AutomaticCanvasSize = Enum.AutomaticSize.XY
+    sf.AutomaticCanvasSize = Enum.AutomaticSize.None
     sf.CanvasSize = UDim2.new(0, 0, 0, 0)
     sf.ScrollBarThickness = 4
     sf.ScrollBarImageColor3 = Theme.Accent
     sf.ElasticBehavior = Enum.ElasticBehavior.Never
-    sf.Active = false
+    sf.Active = true
     sf.ClipsDescendants = true
     sf.ZIndex = 51
     sf.Parent = editorArea
 
     local tb = Instance.new("TextBox")
-    tb.Size = UDim2.new(1, -12, 0, 0)
-    tb.Position = UDim2.new(0, 6, 0, 0)
+    tb.Size = UDim2.new(0, 0, 0, 0)
+    tb.Position = UDim2.new(0, 6, 0, 6)
     tb.BackgroundTransparency = 1
     tb.BorderSizePixel = 0
-    tb.Text = initialText or ""
+    tb.Text = normalizeEOL(initialText or "")
     tb.PlaceholderText = "-- escreva aqui --"
     tb.PlaceholderColor3 = Theme.SubText
     tb.Font = Theme.Font
@@ -370,17 +393,10 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
     tb.ClearTextOnFocus = false
     tb.MultiLine = true
     tb.TextWrapped = false
-    tb.AutomaticSize = Enum.AutomaticSize.XY
+    tb.AutomaticSize = Enum.AutomaticSize.None
     tb.Active = true
     tb.ZIndex = 52
     tb.Parent = sf
-
-    local tbPad = Instance.new("UIPadding")
-    tbPad.PaddingLeft = UDim.new(0, 6)
-    tbPad.PaddingRight = UDim.new(0, 6)
-    tbPad.PaddingTop = UDim.new(0, 6)
-    tbPad.PaddingBottom = UDim.new(0, 6)
-    tbPad.Parent = tb
 
     local footer = Instance.new("Frame")
     footer.Size = UDim2.new(1, -16, 0, 30)
@@ -411,12 +427,12 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         return b
     end
 
-    local btnCancel = makeBtn("Cancelar", -196, Theme.Surface, function()
+    makeBtn("Cancelar", -196, Theme.Surface, function()
         if onCancel then onCancel() end
         overlay:Destroy()
     end)
 
-    local btnOk = makeBtn("OK", -100, Theme.Accent, function()
+    makeBtn("OK", -100, Theme.Accent, function()
         if onConfirm then onConfirm(tb.Text) end
         overlay:Destroy()
     end)
@@ -426,9 +442,38 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         overlay:Destroy()
     end)
 
-    -- Contador de linhas
-    local function updateLineNumbers()
+    -- FIX single-line: normaliza \r\n e \r -> \n
+    local normalizing = false
+    tb:GetPropertyChangedSignal("Text"):Connect(function()
+        if normalizing then return end
+        local t = tb.Text or ""
+        if not t:find("\r", 1, true) then return end
+        normalizing = true
+        tb.Text = normalizeEOL(t)
+        normalizing = false
+    end)
+
+    -- FIX sizing: usa TextService:GetTextSize (deterministico)
+    local function updateSize()
         local text = tb.Text or ""
+        local size = TextService:GetTextSize(text, tb.TextSize, tb.Font, Vector2.new(100000, 100000))
+        local h = math.max(size.Y + 16, 20)
+        local w = math.max(size.X + 24, sf.AbsoluteSize.X - 12)
+        tb.Size = UDim2.new(0, w, 0, h)
+        sf.CanvasSize = UDim2.new(0, w, 0, h)
+    end
+
+    local function scheduleSize()
+        task.defer(updateSize)
+    end
+
+    updateSize()
+    tb:GetPropertyChangedSignal("Text"):Connect(scheduleSize)
+    sf:GetPropertyChangedSignal("AbsoluteSize"):Connect(scheduleSize)
+
+    -- Counter (com normalizacao)
+    local function updateLineNumbers()
+        local text = normalizeEOL(tb.Text or "")
         local count = 1
         for _ in string.gmatch(text, "\n") do count = count + 1 end
         local lines = {}
@@ -436,31 +481,16 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         lineNumbers.Text = table.concat(lines, "\n")
     end
     updateLineNumbers()
-    tb:GetPropertyChangedSignal("Text"):Connect(updateLineNumbers)
+    tb:GetPropertyChangedSignal("Text"):Connect(function()
+        task.defer(updateLineNumbers)
+    end)
 
-    -- Sincroniza gutter com scroll vertical
+    -- Gutter sync
     sf:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-        local cy = sf.CanvasPosition.Y
-        lineNumbers.Position = UDim2.new(0, 0, 0, -cy)
+        lineNumbers.Position = UDim2.new(0, 0, 0, -sf.CanvasPosition.Y)
     end)
 
-    -- FIX ENTER: em mobile o Enter fecha o foco em vez de inserir \n.
-    -- FocusLost(enterPressed) -> se enterPressed, re-foca e insere \n no fim.
-    local handlingEnter = false
-    tb.FocusLost:Connect(function(enterPressed)
-        if enterPressed and not handlingEnter then
-            handlingEnter = true
-            tb.Text = (tb.Text or "") .. "\n"
-            task.defer(function()
-                if overlay.Parent then
-                    tb:CaptureFocus()
-                end
-                handlingEnter = false
-            end)
-        end
-    end)
-
-    -- Bloqueia scroll do ScrollingFrame da pagina enquanto dedo esta dentro
+    -- Acha ScrollingFrame pai
     local pageSF = nil
     do
         local p = parent
@@ -473,21 +503,26 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         end
     end
 
-    local function inputInsideEditor(input)
+    local function inputInBox(input, box)
         if not input or not input.Position then return false end
-        local absPos = overlay.AbsolutePosition
-        local absSize = overlay.AbsoluteSize
+        local ap = box.AbsolutePosition
+        local as = box.AbsoluteSize
         local p = input.Position
-        return p.X >= absPos.X and p.X <= absPos.X + absSize.X
-           and p.Y >= absPos.Y and p.Y <= absPos.Y + absSize.Y
+        return p.X >= ap.X and p.X <= ap.X + as.X
+           and p.Y >= ap.Y and p.Y <= ap.Y + as.Y
     end
 
     local connBegin = UserInputService.InputBegan:Connect(function(input, gp)
         if gp then return end
         if input.UserInputType ~= Enum.UserInputType.Touch
            and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
-        if inputInsideEditor(input) and pageSF then
+        if inputInBox(input, overlay) and pageSF then
             pageSF.ScrollingEnabled = false
+        end
+        if inputInBox(input, tb) then
+            task.defer(function()
+                if overlay.Parent then tb:CaptureFocus() end
+            end)
         end
     end)
 
@@ -503,6 +538,19 @@ function _G.ToolsComponents.CodeEditor(parent, initialText, onConfirm, onCancel)
         if connBegin then connBegin:Disconnect() end
         if connEnd then connEnd:Disconnect() end
         if pageSF then pageSF.ScrollingEnabled = true end
+    end)
+
+    -- Fallback Enter (mobile fecha foco com Enter em vez de inserir \n)
+    local handlingEnter = false
+    tb.FocusLost:Connect(function(enterPressed)
+        if enterPressed and not handlingEnter then
+            handlingEnter = true
+            tb.Text = (tb.Text or "") .. "\n"
+            task.defer(function()
+                if overlay.Parent then tb:CaptureFocus() end
+                handlingEnter = false
+            end)
+        end
     end)
 
     return overlay, tb
