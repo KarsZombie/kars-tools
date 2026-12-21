@@ -162,81 +162,46 @@ function _G.ToolsComponents.Status(parent, order)
     end
 end
 
--- TextArea: TextBox multi-line com scroll interno proprio
--- parent: ScrollingFrame da pagina (pai)
--- order: LayoutOrder
--- height: altura visivel do TextArea
+-- TextArea: TextBox multi-line que cresce com o texto.
+-- Sem ScrollingFrame interno — o ScrollingFrame da pagina cuida do scroll,
+-- e o TextBox cresce em Y conforme o usuario digita.
 function _G.ToolsComponents.TextArea(parent, placeholder, order, height)
     height = height or 120
 
-    -- Container externo (ScrollingFrame com scroll proprio)
-    local sf = Instance.new("ScrollingFrame")
-    sf.Size = UDim2.new(1, 0, 0, height)
-    sf.BackgroundColor3 = Theme.Surface
-    sf.BorderSizePixel = 0
-    sf.LayoutOrder = order
-    sf.Parent = parent
-    sf.ScrollBarThickness = 3
-    sf.ScrollBarImageColor3 = Theme.Accent
-    sf.ScrollingDirection = Enum.ScrollingDirection.Y
-    sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    sf.CanvasSize = UDim2.new(0, 0, 0, 0)
-    sf.ElasticBehavior = Enum.ElasticBehavior.Never
-    Corner(sf, 6)
-    Stroke(sf, Theme.Stroke, 1)
+    local b = Instance.new("TextBox")
+    b.Size = UDim2.new(1, 0, 0, height)
+    b.BackgroundColor3 = Theme.Surface
+    b.BorderSizePixel = 0
+    b.Text = ""
+    b.PlaceholderText = placeholder
+    b.PlaceholderColor3 = Theme.SubText
+    b.Font = Theme.Font
+    b.TextSize = 11
+    b.TextColor3 = Theme.Text
+    b.TextXAlignment = Enum.TextXAlignment.Left
+    b.TextYAlignment = Enum.TextYAlignment.Top
+    b.ClearTextOnFocus = false
+    b.MultiLine = true
+    b.TextWrapped = true
+    b.AutomaticSize = Enum.AutomaticSize.Y
+    b.LayoutOrder = order
+    b.Parent = parent
+    Corner(b, 6)
+    Stroke(b, Theme.Stroke, 1)
 
-    -- TextBox interno (multi-line, cresce com o texto)
-    local tb = Instance.new("TextBox")
-    tb.Size = UDim2.new(1, -8, 0, 0)
-    tb.Position = UDim2.new(0, 4, 0, 4)
-    tb.BackgroundTransparency = 1
-    tb.BorderSizePixel = 0
-    tb.Text = ""
-    tb.PlaceholderText = placeholder
-    tb.PlaceholderColor3 = Theme.SubText
-    tb.Font = Theme.Font
-    tb.TextSize = 11
-    tb.TextColor3 = Theme.Text
-    tb.TextXAlignment = Enum.TextXAlignment.Left
-    tb.TextYAlignment = Enum.TextYAlignment.Top
-    tb.ClearTextOnFocus = false
-    tb.MultiLine = true
-    tb.TextWrapped = true
-    tb.AutomaticSize = Enum.AutomaticSize.Y
-    tb.Parent = sf
-
-    -- Padding interno do TextBox (pra nao colar nas bordas)
     local pad = Instance.new("UIPadding")
-    pad.PaddingLeft = UDim.new(0, 6)
-    pad.PaddingRight = UDim.new(0, 6)
-    pad.PaddingTop = UDim.new(0, 6)
-    pad.PaddingBottom = UDim.new(0, 6)
-    pad.Parent = tb
+    pad.PaddingLeft = UDim.new(0, 10)
+    pad.PaddingRight = UDim.new(0, 10)
+    pad.PaddingTop = UDim.new(0, 8)
+    pad.PaddingBottom = UDim.new(0, 8)
+    pad.Parent = b
 
-    -- Bloqueia o scroll do ScrollingFrame da PAGINA enquanto o cursor
-    -- estiver sobre o TextArea (assim o scroll vai pro TextArea, nao pro pai)
-    local function blockParentScroll(blocked)
-        local p = parent
-        while p do
-            if p:IsA("ScrollingFrame") then
-                p.ScrollingEnabled = not blocked
-            end
-            p = p.Parent
-        end
-    end
-
-    sf.MouseEnter:Connect(function() blockParentScroll(true) end)
-    sf.MouseLeave:Connect(function() blockParentScroll(false) end)
-
-    -- Foco: destaca + garante scroll livre pro TextArea
-    tb.Focused:Connect(function()
-        Tween(sf, 0.14, { BackgroundColor3 = Theme.SurfaceHover })
-        blockParentScroll(true)
+    b.Focused:Connect(function()
+        Tween(b, 0.14, { BackgroundColor3 = Theme.SurfaceHover })
     end)
-    tb.FocusLost:Connect(function()
-        Tween(sf, 0.14, { BackgroundColor3 = Theme.Surface })
-        -- nao desbloqueia aqui: o MouseLeave do sf cuida disso
+    b.FocusLost:Connect(function()
+        Tween(b, 0.14, { BackgroundColor3 = Theme.Surface })
     end)
 
-    return tb
+    return b
 end
